@@ -9,32 +9,45 @@ from dotenv import load_dotenv
 from tool_executor import execute_tool
 
 
-# Load API key from local .env file
+# ==========================================
+# 1. LOAD API KEY
+# ==========================================
+
+# Load local .env file
 load_dotenv()
 
-# Get API key from Streamlit Secrets or local .env
-api_key = st.secrets.get(
-    "OPENROUTER_API_KEY",
-    os.getenv("OPENROUTER_API_KEY")
-)
+# Try Streamlit Cloud Secrets first
+api_key = None
+
+try:
+    api_key = st.secrets["OPENROUTER_API_KEY"]
+except Exception:
+    # If Streamlit Secrets are unavailable, use local .env
+    api_key = os.getenv("OPENROUTER_API_KEY")
 
 if not api_key:
     raise ValueError(
         "OPENROUTER_API_KEY not found. "
-        "Configure it in Streamlit Secrets or your .env file."
+        "Configure it in Streamlit Secrets or your local .env file."
     )
 
 
-# OpenRouter client
+# ==========================================
+# 2. OPENROUTER CLIENT
+# ==========================================
+
 client = OpenAI(
     base_url="https://openrouter.ai/api/v1",
     api_key=api_key
 )
 
-MODEL = "openai/gpt-4o-mini"
+MODEL = "openrouter/free"
 
 
-# Assistant instructions
+# ==========================================
+# 3. SYSTEM PROMPT
+# ==========================================
+
 SYSTEM_PROMPT = """
 You are a Linux Laptop Hardware Assistant.
 
@@ -66,7 +79,10 @@ Rules:
 """
 
 
-# Available hardware tools
+# ==========================================
+# 4. AVAILABLE HARDWARE TOOLS
+# ==========================================
+
 TOOLS = [
     {
         "type": "function",
@@ -119,7 +135,10 @@ TOOLS = [
 ]
 
 
-# Main assistant function
+# ==========================================
+# 5. MAIN ASSISTANT FUNCTION
+# ==========================================
+
 def ask_hardware_assistant(question, history):
 
     messages = [
@@ -150,7 +169,7 @@ def ask_hardware_assistant(question, history):
 
         assistant_message = response.choices[0].message
 
-        # If no tool is needed, return the answer
+        # Return normal assistant response
         if not assistant_message.tool_calls:
             return (
                 assistant_message.content
@@ -182,9 +201,14 @@ def ask_hardware_assistant(question, history):
                 )
 
             # Execute through allow-listed executor
-            result = execute_tool(tool_name)
+            try:
+                result = execute_tool(tool_name)
+            except Exception:
+                result = {
+                    "error": "The requested hardware tool failed."
+                }
 
-            # Return tool result to the LLM
+            # Send tool result back to the LLM
             messages.append({
                 "role": "tool",
                 "tool_call_id": tool_call.id,
