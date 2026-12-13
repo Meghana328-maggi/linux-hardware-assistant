@@ -1,6 +1,7 @@
 
 import os
 import json
+import streamlit as st
 
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -8,14 +9,19 @@ from dotenv import load_dotenv
 from tool_executor import execute_tool
 
 
-# Load API key from .env file
+# Load API key from local .env file
 load_dotenv()
 
-api_key = os.getenv("OPENROUTER_API_KEY")
+# Get API key from Streamlit Secrets or local .env
+api_key = st.secrets.get(
+    "OPENROUTER_API_KEY",
+    os.getenv("OPENROUTER_API_KEY")
+)
 
 if not api_key:
     raise ValueError(
-        "OPENROUTER_API_KEY not found. Check your .env file."
+        "OPENROUTER_API_KEY not found. "
+        "Configure it in Streamlit Secrets or your .env file."
     )
 
 
@@ -156,7 +162,7 @@ def ask_hardware_assistant(question, history):
             assistant_message.model_dump(exclude_none=True)
         )
 
-        # Execute requested approved tools
+        # Execute approved tools
         for tool_call in assistant_message.tool_calls:
 
             tool_name = tool_call.function.name
@@ -169,13 +175,13 @@ def ask_hardware_assistant(question, history):
             except json.JSONDecodeError:
                 return "Invalid tool arguments received."
 
-            if arguments:
+            if not isinstance(arguments, dict) or arguments:
                 return (
                     "This assistant only supports approved "
                     "hardware inspection tools."
                 )
 
-            # Execute through the allow-listed executor
+            # Execute through allow-listed executor
             result = execute_tool(tool_name)
 
             # Return tool result to the LLM
@@ -186,5 +192,3 @@ def ask_hardware_assistant(question, history):
             })
 
     return "I could not complete the hardware analysis."
-
-                
